@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GMC Parking — Gate System</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;600;700&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --gold:#C8A96E;--gold-light:#E2C99A;--gold-dark:#9A7A45;
+  --cream:#FAF6EF;--deep:#1A1508;--mid:#4A3B1A;--muted:#8A7A5A;
+  --white:#FFFFFF;--success:#3D8B6A;--danger:#8B3D3D;--warn:#8B6E3D;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"DM Sans",sans-serif;background:var(--cream);color:var(--deep);min-height:100vh;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0;background:radial-gradient(ellipse 80% 60% at 10% 10%,rgba(200,169,110,.15) 0%,transparent 60%),radial-gradient(ellipse 60% 80% at 90% 90%,rgba(200,169,110,.10) 0%,transparent 60%);pointer-events:none;z-index:0}
+
+/* PIN LOCK */
+.pin-screen{position:fixed;inset:0;background:var(--deep);z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1.5rem}
+.pin-screen.hidden{display:none}
+.pin-logo{width:80px;height:80px;border-radius:50%;border:3px solid var(--gold);object-fit:cover;margin-bottom:1.2rem}
+.pin-screen h1{font-family:"Cormorant Garamond",serif;color:var(--gold-light);font-size:1.7rem;margin-bottom:.3rem;letter-spacing:.04em}
+.pin-screen p{color:var(--muted);font-size:.8rem;margin-bottom:2rem;letter-spacing:.06em;text-transform:uppercase}
+.pin-dots{display:flex;gap:1rem;margin-bottom:2rem}
+.pin-dot{width:16px;height:16px;border-radius:50%;border:2px solid rgba(200,169,110,.4);background:transparent;transition:all .2s}
+.pin-dot.filled{background:var(--gold);border-color:var(--gold)}
+.pin-dot.error{background:var(--danger);border-color:var(--danger)}
+.pin-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:.7rem;width:100%;max-width:280px}
+.pin-btn{padding:1.1rem;border:1.5px solid rgba(200,169,110,.2);border-radius:12px;background:rgba(255,255,255,.04);color:var(--cream);font-family:"Cormorant Garamond",serif;font-size:1.5rem;font-weight:600;cursor:pointer;transition:all .2s;text-align:center}
+.pin-btn:hover{background:rgba(200,169,110,.12);border-color:var(--gold)}
+.pin-btn:active{transform:scale(.94)}
+.pin-btn.del{font-family:"DM Sans",sans-serif;font-size:.9rem;color:var(--muted)}
+.pin-btn.empty{border:none;background:transparent;cursor:default}
+.pin-error{color:var(--danger);font-size:.75rem;letter-spacing:.06em;margin-top:.5rem;height:1rem;text-align:center}
+.setup-screen{position:fixed;inset:0;background:var(--deep);z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1.5rem;overflow-y:auto}
+.setup-screen.hidden{display:none}
+.setup-logo{width:86px;height:86px;border-radius:50%;border:3px solid var(--gold);object-fit:cover;margin-bottom:1.2rem}
+.setup-screen h1{font-family:"Cormorant Garamond",serif;color:var(--gold-light);font-size:1.75rem;text-align:center;margin-bottom:.3rem;letter-spacing:.04em}
+.setup-screen>p{color:var(--muted);font-size:.8rem;text-align:center;margin-bottom:1.5rem;max-width:340px;line-height:1.6}
+.setup-section{width:100%;max-width:400px;background:rgba(255,255,255,.05);border:1px solid rgba(200,169,110,.2);border-radius:12px;padding:1.2rem;margin-bottom:1rem}
+.setup-section h3{font-family:"Cormorant Garamond",serif;color:var(--gold-light);font-size:1rem;margin-bottom:1rem}
+.setup-field{display:flex;flex-direction:column;gap:6px;margin-bottom:.9rem}
+.setup-field:last-child{margin-bottom:0}
+.setup-field label{font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.setup-field input{padding:.75rem .9rem;border:1.5px solid rgba(200,169,110,.3);border-radius:8px;background:rgba(255,255,255,.06);color:var(--cream);font-size:.85rem;font-family:"DM Sans",sans-serif;outline:none}
+.setup-field input:focus{border-color:var(--gold)}
+.setup-btn{width:100%;max-width:400px;padding:.9rem;background:var(--gold);color:var(--deep);border:none;border-radius:10px;font-family:"Cormorant Garamond",serif;font-size:1.1rem;font-weight:700;letter-spacing:.06em;cursor:pointer;transition:all .2s;margin-top:.5rem}
+.setup-btn:hover{background:var(--gold-light)}
+
+/* HEADER */
+header{position:relative;z-index:10;background:var(--deep);padding:0 1.2rem;display:flex;align-items:center;justify-content:space-between;height:62px;box-shadow:0 2px 20px rgba(0,0,0,.4)}
+.header-brand{display:flex;align-items:center;gap:11px}
+.header-logo{width:40px;height:40px;border-radius:50%;border:2px solid var(--gold);object-fit:cover}
+.brand-text h1{font-family:"Cormorant Garamond",serif;font-size:1rem;font-weight:600;color:var(--gold-light);letter-spacing:.06em;line-height:1.1}
+.brand-text p{font-size:.6rem;color:var(--muted);letter-spacing:.13em;text-transform:uppercase}
+.header-right{display:flex;align-items:center;gap:8px}
+.attendant-badge{font-size:.68rem;color:var(--gold-light);background:rgba(200,169,110,.12);border:1px solid rgba(200,169,110,.25);border-radius:20px;padding:3px 10px;letter-spacing:.04em;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sync-dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex-shrink:0;transition:background .4s}
+.sync-dot.live{background:var(--success);box-shadow:0 0 6px rgba(61,139,106,.8);animation:pdot 2s infinite}
+.sync-dot.error{background:var(--danger)}
+@keyframes pdot{0%,100%{opacity:1}50%{opacity:.35}}
+.settings-btn{background:none;border:1px solid rgba(200,169,110,.25);color:var(--muted);border-radius:6px;padding:3px 8px;font-size:.65rem;cursor:pointer;font-family:"DM Sans",sans-serif;transition:all .2s}
+.settings-btn:hover{border-color:var(--gold);color:var(--gold-light)}
+
+/* MAIN */
+main{position:relative;z-index:1;max-width:1100px;margin:0 auto;padding:1.4rem 1rem}
+
+/* TABS */
+.tabs{display:flex;background:var(--deep);border-radius:12px;padding:5px;margin-bottom:1.4rem;box-shadow:0 4px 20px rgba(0,0,0,.15)}
+.tab-btn{flex:1;padding:.6rem .4rem;border:none;background:transparent;color:var(--muted);font-family:"DM Sans",sans-serif;font-size:.68rem;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;border-radius:8px;transition:all .3s;display:flex;align-items:center;justify-content:center;gap:5px}
+.tab-btn.active{background:var(--gold);color:var(--deep);font-weight:500;box-shadow:0 2px 10px rgba(200,169,110,.4)}
+.tab-btn:hover:not(.active){color:var(--gold-light)}
+
+/* PANELS */
+.panel{display:none;animation:fadeIn .3s ease}
+.panel.active{display:block}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+
+/* FORM CARD */
+.form-card{background:var(--white);border-radius:16px;padding:1.5rem;box-shadow:0 4px 24px rgba(26,21,8,.08);border:1px solid rgba(200,169,110,.2);margin-bottom:1.4rem}
+.form-card h2{font-family:"Cormorant Garamond",serif;font-size:1.35rem;font-weight:600;color:var(--deep);margin-bottom:.2rem}
+.form-card .subtitle{font-size:.76rem;color:var(--muted);margin-bottom:1.4rem}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:1.1rem}
+@media(max-width:580px){.form-grid{grid-template-columns:1fr}}
+.field-group{display:flex;flex-direction:column;gap:6px}
+.field-label{font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:500}
+
+/* CAMERA */
+.capture-box{position:relative;border:2px dashed rgba(200,169,110,.4);border-radius:12px;overflow:hidden;background:#F5F0E8;cursor:pointer;transition:all .2s;min-height:185px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px}
+.capture-box:hover{border-color:var(--gold);background:#EFE9DC}
+.capture-box.captured{border-style:solid;border-color:var(--gold)}
+.capture-box video,.capture-box img.preview{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:10px}
+.capture-icon{width:48px;height:48px;border-radius:50%;background:rgba(200,169,110,.15);display:flex;align-items:center;justify-content:center;font-size:1.4rem}
+.capture-label{font-size:.73rem;color:var(--muted);text-align:center;padding:0 .5rem;line-height:1.4}
+.capture-controls{position:absolute;bottom:7px;right:7px;display:flex;gap:5px;z-index:5}
+.cap-btn{padding:5px 11px;border:none;border-radius:6px;font-size:.68rem;cursor:pointer;font-family:"DM Sans",sans-serif;font-weight:500;transition:all .2s}
+.cap-btn-primary{background:var(--gold);color:var(--deep)}
+.cap-btn-secondary{background:rgba(0,0,0,.55);color:white}
+.cap-btn:hover{opacity:.85}
+input[type=file]{display:none}
+.submit-btn{width:100%;padding:.88rem;background:var(--deep);color:var(--gold-light);border:none;border-radius:10px;font-family:"Cormorant Garamond",serif;font-size:1.05rem;font-weight:600;letter-spacing:.06em;cursor:pointer;margin-top:1.3rem;transition:all .25s;display:flex;align-items:center;justify-content:center;gap:10px}
+.submit-btn:hover{background:var(--mid);box-shadow:0 4px 16px rgba(26,21,8,.25)}
+.submit-btn:disabled{opacity:.5;cursor:not-allowed}
+
+/* REGISTRY */
+.registry-card{background:var(--white);border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(26,21,8,.08);border:1px solid rgba(200,169,110,.2)}
+.registry-header{background:var(--deep);padding:1rem 1.4rem;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem}
+.registry-header h2{font-family:"Cormorant Garamond",serif;font-size:1.1rem;color:var(--gold-light);font-weight:600}
+.reg-header-right{display:flex;align-items:center;gap:.5rem}
+.count-badge{background:var(--gold);color:var(--deep);font-size:.68rem;font-weight:600;padding:3px 10px;border-radius:20px}
+.live-badge{background:rgba(61,139,106,.2);color:var(--success);border:1px solid rgba(61,139,106,.3);font-size:.65rem;padding:3px 9px;border-radius:20px;display:flex;align-items:center;gap:5px}
+.registry-table{width:100%;border-collapse:collapse}
+.registry-table th{background:var(--cream);padding:.7rem .9rem;font-size:.6rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);text-align:left;border-bottom:1px solid rgba(200,169,110,.15)}
+.registry-table td{padding:.75rem .9rem;font-size:.78rem;border-bottom:1px solid rgba(200,169,110,.08);vertical-align:middle}
+.registry-table tr:last-child td{border-bottom:none}
+.registry-table tr:hover td{background:rgba(200,169,110,.04)}
+.thumb-trio{display:flex;gap:4px}
+.thumb{width:34px;height:34px;border-radius:6px;object-fit:cover;border:1.5px solid rgba(200,169,110,.3);cursor:pointer;transition:transform .2s}
+.thumb:hover{transform:scale(1.12)}
+.status-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:20px;font-size:.66rem;font-weight:500}
+.status-in{background:rgba(61,139,106,.12);color:var(--success)}
+.status-out{background:rgba(139,61,61,.12);color:var(--danger)}
+.action-btn{padding:4px 11px;border-radius:6px;border:none;font-size:.68rem;font-family:"DM Sans",sans-serif;font-weight:500;cursor:pointer;transition:all .2s}
+.btn-checkout{background:var(--gold);color:var(--deep)}
+.btn-checkout:hover{background:var(--gold-dark);color:white}
+.btn-done{background:rgba(61,139,106,.15);color:var(--success);cursor:default}
+.gate-tag{font-size:.62rem;color:var(--muted);font-style:italic}
+
+/* TOAST */
+.toast-container{position:fixed;top:70px;right:12px;z-index:1000;display:flex;flex-direction:column;gap:7px}
+.toast{background:var(--deep);border-left:4px solid var(--gold);color:var(--cream);padding:.75rem 1rem;border-radius:10px;font-size:.78rem;max-width:280px;box-shadow:0 8px 24px rgba(0,0,0,.3);animation:slideIn .3s ease,fadeOut .4s 4s forwards}
+.toast.success{border-color:var(--success)}.toast.error{border-color:var(--danger)}.toast.warn{border-color:var(--warn)}
+@keyframes slideIn{from{transform:translateX(110%);opacity:0}to{transform:translateX(0);opacity:1}}
+@keyframes fadeOut{to{opacity:0;transform:translateX(110%)}}
+
+/* MODAL */
+.modal-overlay{position:fixed;inset:0;background:rgba(26,21,8,.82);z-index:500;display:none;align-items:center;justify-content:center;padding:1rem;backdrop-filter:blur(5px)}
+.modal-overlay.open{display:flex}
+.modal{background:var(--white);border-radius:18px;padding:1.8rem;max-width:480px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.45);animation:popIn .3s cubic-bezier(.34,1.56,.64,1);max-height:90vh;overflow-y:auto}
+@keyframes popIn{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
+.modal-title{font-family:"Cormorant Garamond",serif;font-size:1.25rem;color:var(--deep);margin-bottom:.25rem}
+.modal-subtitle{font-size:.74rem;color:var(--muted);margin-bottom:1.1rem;line-height:1.5}
+.verify-images{display:grid;grid-template-columns:1fr 1fr 1fr;gap:.7rem;margin-bottom:1rem}
+.verify-img-box{text-align:center}
+.verify-img-box img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;border:2px solid rgba(200,169,110,.3)}
+.verify-img-box img.highlight{border-color:var(--gold);box-shadow:0 0 0 3px rgba(200,169,110,.3)}
+.verify-img-label{font-size:.62rem;color:var(--muted);letter-spacing:.07em;text-transform:uppercase;display:block;margin-top:4px}
+.verify-img-sub{font-size:.6rem;color:var(--muted);opacity:.7;display:block;margin-top:1px}
+
+/* AI RESULT */
+.ai-result{padding:.9rem 1rem;border-radius:10px;margin-bottom:1rem;font-size:.82rem;line-height:1.5}
+.ai-result.checking{background:rgba(200,169,110,.1);border:1px solid rgba(200,169,110,.3);color:var(--warn)}
+.ai-result.match{background:rgba(61,139,106,.1);border:1px solid rgba(61,139,106,.3);color:var(--success)}
+.ai-result.no-match{background:rgba(139,61,61,.1);border:1px solid rgba(139,61,61,.3);color:var(--danger)}
+.ai-result.warn{background:rgba(139,110,61,.1);border:1px solid rgba(139,110,61,.3);color:var(--warn)}
+.spinner{width:16px;height:16px;border:2px solid rgba(200,169,110,.3);border-top-color:var(--gold);border-radius:50%;animation:spin .7s linear infinite;display:inline-block;flex-shrink:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.modal-prompt{background:rgba(200,169,110,.07);border:1px solid rgba(200,169,110,.2);border-radius:8px;padding:.75rem 1rem;font-size:.78rem;color:var(--mid);margin-bottom:1rem;line-height:1.5;text-align:center}
+.modal-actions{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+.modal-btn{padding:.75rem;border:none;border-radius:10px;cursor:pointer;font-family:"DM Sans",sans-serif;font-size:.82rem;font-weight:500;transition:all .2s;display:flex;align-items:center;justify-content:center;gap:6px}
+.modal-btn-confirm{background:var(--success);color:white}
+.modal-btn-deny{background:var(--danger);color:white}
+.modal-btn-cancel{background:var(--cream);color:var(--mid);grid-column:span 2;font-size:.74rem;padding:.55rem}
+.modal-btn:hover{opacity:.87;transform:scale(.98)}
+
+/* STATS */
+.stats-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:.85rem;margin-bottom:1.3rem}
+@media(max-width:580px){.stats-strip{grid-template-columns:1fr 1fr}}
+.stat-card{background:var(--white);border-radius:12px;padding:1rem;border:1px solid rgba(200,169,110,.15);text-align:center;box-shadow:0 2px 10px rgba(26,21,8,.05)}
+.stat-num{font-family:"Cormorant Garamond",serif;font-size:1.85rem;font-weight:700;color:var(--gold-dark);line-height:1}
+.stat-lbl{font-size:.62rem;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;margin-top:3px}
+
+/* SEARCH */
+.search-row{display:flex;gap:7px;margin-bottom:.9rem;align-items:center}
+.search-input{flex:1;padding:.58rem .88rem;border:1.5px solid rgba(200,169,110,.3);border-radius:8px;font-size:.82rem;background:var(--white);color:var(--deep);outline:none;font-family:"DM Sans",sans-serif}
+.search-input:focus{border-color:var(--gold)}
+.reset-btn{padding:.58rem .9rem;background:rgba(139,61,61,.1);color:var(--danger);border:1px solid rgba(139,61,61,.2);border-radius:8px;font-size:.7rem;cursor:pointer;font-family:"DM Sans",sans-serif;transition:all .2s;white-space:nowrap}
+.reset-btn:hover{background:rgba(139,61,61,.2)}
+.empty-state{text-align:center;padding:2.5rem;color:var(--muted)}
+.empty-state .icon{font-size:1.8rem;margin-bottom:.6rem}
+.empty-state p{font-size:.8rem}
+.lightbox{position:fixed;inset:0;background:rgba(0,0,0,.93);z-index:900;display:none;align-items:center;justify-content:center}
+.lightbox.open{display:flex}
+.lightbox img{max-width:90vw;max-height:85vh;border-radius:10px}
+.lightbox-close{position:absolute;top:14px;right:16px;background:none;border:none;color:white;font-size:1.7rem;cursor:pointer}
+.privacy-banner{background:rgba(200,169,110,.08);border:1px solid rgba(200,169,110,.2);border-radius:10px;padding:.7rem 1rem;font-size:.7rem;color:var(--muted);display:flex;align-items:flex-start;gap:8px;margin-bottom:1.3rem;line-height:1.5}
+
+/* MATCHES LIST */
+.matches-list{display:flex;flex-direction:column;gap:.5rem;margin-bottom:1rem;max-height:220px;overflow-y:auto}
+.match-item{display:flex;align-items:center;gap:.7rem;padding:.6rem .8rem;border-radius:8px;border:1.5px solid rgba(200,169,110,.2);cursor:pointer;transition:all .2s;background:var(--cream)}
+.match-item:hover{border-color:var(--gold);background:#EFE9DC}
+.match-item.selected{border-color:var(--gold);background:rgba(200,169,110,.12)}
+.match-item img{width:42px;height:42px;border-radius:6px;object-fit:cover;flex-shrink:0}
+.match-info{flex:1;min-width:0}
+.match-gate{font-size:.72rem;color:var(--deep);font-weight:500}
+.match-time{font-size:.65rem;color:var(--muted)}
+.match-score{font-size:.7rem;font-weight:600;padding:2px 8px;border-radius:12px}
+.match-score.high{background:rgba(61,139,106,.15);color:var(--success)}
+.match-score.medium{background:rgba(200,169,110,.2);color:var(--warn)}
+.match-score.low{background:rgba(139,61,61,.12);color:var(--danger)}
+</style>
+</head>
+<body>
+
+<!-- PIN LOCK -->
+<div class="pin-screen" id="pinScreen">
+  <img class="pin-logo" src="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAkGBxASDw8QEA0PFRUWDw0QFw8PFw8VDw4VFhEWFhYRFRUYHCghGBolGxUVITEhJSkrLi4uFx8zODMtNygtLisBCgoKDg0OGBAQGismHyUtLS0tLTAtKy0tLystLS8uLS0tLS0tLS0tLSs1LS0tLS0tKy0tKy0tLS0tLS0tLS0tLf/AABEIAOEA4QMBIgACEQEDEQH/xAAbAAEAAgMBAQAAAAAAAAAAAAACBAUAAwYBB//EAEIQAAIBAgIFBwgHCAMBAQAAAAABAgMRBCEFEjFBUWFxgZGxwdEGEyIyM1Kh8CNCU2JysuEUFXOCkqLC0iRD8WM1/8QAGQEBAQADAQAAAAAAAAAAAAAAAgEAAwUE/8QALREBAQACAQMDAQcEAwAAAAAAAAECEQMSITEiQVHwE2FxgbHB0QQyoeEzUpH/2gAMAwEAAhEDEQA/APqjCxMLPO2CwsTCwqLAxsDBVFhYmFkpAwsTCw1RYWJhYasBhYmFhqiwMbAwVRYWJhZCFhYmFhqgFiYWGqLAxsDCUFhYmFhUWFiYWGq8MMMIx3rCxMLO254sLEwsKiwMbAw1RYWJhYaQMLEwsNUWFiZ5GLeSTfIrsKxrYWTI6PrPZSl02Xae/umv9n/dDxM6MvhnVEBgZPlouv8AZPocfEi1sNOPrU5rladusGWNnmFLGhhYmFgIWFiYWGqAWILDVFgY2BhKCwsTCwqLCxMLDVeGGGEY71hYmFnbc8WFiYWFRYGNgYaosLEzKdNyaUVdhJqZJw+j5zzfox96XciVqU6OcvTn7u6JBxWLnP1nl7q2fqWyTym7fCS/2enxqP8At8O011NLz2QjCK4JX/T4EFhYbnfbsUxnu3VMfVe2rLoy7DS8TU+0n/VLxAws13K/JajasZVWyrP+qRup6Zrx+spfiS7rEJgYevKeKzpi1/eFCp7agk/fht7n2gq6IU05Yeqpr3XZSXT42KtmQqSi9aMmnxWTL17/ALozp14GrTlFuMotNbnkzWy7paSp1UqeJiuSqsmue2zoy5CFpLRkqXpJ60HsmuXZfxDlh23j3izL2quCx2AzTWwWBjYGEoLCxMLCosLEwsNV4YYYRjvWFiYWdtzxYWJhYVFgY2G18l1BqspUnJqMVn2crJlatGitSnnL60+AqklRhqr15LN+6isZb6fxZO4yd3d9YGJhZqpiwsTCw1YDCxMLDVFgY2BgqiwsTCyELJ2jNJOn6ElrU3k4vO19rXgQWFmTK43cZZL5XjprDzVeklOjJWdrNwTexPn8GQ9M6PjFKtSzpyzy+o3u5uzYeaI0j5tuE86cspJ7I3y1ubiT6aVCo6M/SoVb6reyN9zfV8GbvTnj936X+KHfG/Xf/bmWFk3SmCdGo4O9tsXxj47iEzyZSy6rdLubFhYmFgIWFiYWGq8MMMIx3rCxMLO254sLEwsKiyXgoKMZVZbskuL+ciLGDbSW1tIk6Smlq01sil1/PaZO3dl+EKrNybk9rdzWxMLNdOAwsTCw1XhNnhac4vzLbldPUlttZ3tx3EFnik0002mt62oksnlmhnFp2aafB5MMIOTtFNvgs2W+Grxr2p1Y+lZtTjk/n4ErA6N83Ny1rrVaV1ZrNdYpxdXjwlz15c3Ui02mmmtz2o8hTlJ2jFt8FmzosborzlRzc7K0VZLN27CFjcYqLdGjFRtbWntk3bcHLi6e+XhZnvw1SwtGnCKrN+ctL0Iu9r7NaxUMc22227vbd7WBmrKy+I2YzQsLEws10gZdaNmq9GWGm/SitanJ8m7o7HyFKx4eu4TjOO2LT5+K6VkXDLpvfx7plNxcSi8RhZRkvpaLa+80tq6UuuJzrOprVVTxNHER9nWioy5G7Zv+19DKTTeF81XnFLJ+nHme7od10D5se2/jt/FTjvsr2FiYWeVuFhYmFhqvDDDCMd6wsTCztueLCxMLCqTo6K1nN7Ixb+ei5DqTu23vbZNj6NCT96VvnqZDpUnKSit/w5TMvEjJ8tcYNuyTb4IlQ0ZUe3VXO8/gWuHw8YKyXO97BWxtOLs5Z8FmxfZyT1J1X2Vs9Ez3Si+tdxBr0JQdpRa7HzMvaekaTdta34lZdZIq01KLUkmmS8eN/tXqs8uUYqNCU3qxV38FzskYzBOE1G+T2SlZLpfIWuD81TjqqrBva3rRzfXsNWPHu6p3LU7KtaLrpppK6zupK6Jek8ZNU9RwmpatNua9WLum1ddRYftVP7Wn/VHxIel8RB0ZpVIN+hkmm/WRsuMxxuqG7bNteExdSVJwjTnrKnlOWyTuldN89+grJaJxDzcOlyhn8S7wGJpqlTTqQT1Fk5Rujf8AtlL7Wn/VHxMvHjlJ1Veqy9o4+vSlCTjJWa2o1M6jSlOjVj7akpLZLWj1PPYUujNHurUcX6sfWafLsTXE82fFZlqNuOfbdacHo+pV9SOWzWllFePQWMfJt76y6It95fpRjG2UYpcyikVWI8oKSdoxlLlVlH45/A3fZceE9YdeWXhAreTlRL0akZcjTi32lNiKE4S1ZxcXwfauJ1uC0zSqNRzjJ7FK1m+CZIx+BhWhqyXNLfF8V4By4MM5vCrOSy+pz+D+lwVWnvpvXjzZv/ddIdNfSYbD199vNyfL/wCxfWLQMXTxUqU1tjODW5tekn1J9Z7h6d8Ji6L/AOucpLks7/4S6zXO+Gr8WfnO8Lxfr3c8wsTCzxPQLCxMLDVeGGGEY71hYmFnbc8WFiYWFUnFZUaS5389Zu0TTylLi7dC+fgaMb6lH8D7ETtHL6KP835mOT1DfDXpOu4wstssr8Fv+eUpGWOmX6cV92/W34FczXyXdPGdgZ75yXvS62eMnYfRevCMvOWvutffzmuS3wVsnlXzm3tbfO2yy0PhoShJygn6Vs+ZGvF6LcISn5y9rZWte7S48pJ0F6k/x9yHhjZnqpldzslfsFL7KPUaMfgaapVHGnFNRbTW1WzJtadoyfBN9R7VheMo8U11qxvuMs1prlqHh9HUtSF6UW9WN29rdszZ+7qP2MOokt2V9yR5Td0nxSfwM6Mfhm65/wAoMNCCp6kFG7ne2/YT9AUdWinvk3LuXZ8SN5T7KXPPuLLRvsaX8OHYaccZ9rTt9EVXlNimlGkntWvLlV8l1pvoRzzLTyif/If4YdhVs8vNd51u45rGCJ4mp9pP+qXiALNG2xK0XVaxNGTbb85GN3m8/R7y7wsf+TjqfvQv1xz/ADnP4H21H+LS/OjosN/+jX/grspno4fE/H9ZWvk/ZyIWILPG3iwsTCw1XhhhhGO9YWJhZ23PFhYmFhVJxnsqL5GvgvAl6MlemuRyXxv3kWpnh192Xe/FB0bX1Zar2S+DHLrJPYtMwzhLnj3rvKxnR4iipxcX18HxKTEYOcX6ra4xzX6B5cbva4VEZcaLxcWo07O6Td8rbf1KuFCb2Qk+hlro3AOD15PO1tVbucPHLvsuWtNulfYz/l/MiNoL2cvx/wCKJOlfYz/l/MiPoL2cvx/4o2X/AJJ+Az+1Lx3sqv8ADqflZsozvGMuMYvrVwY32VX+HU/KzXoud6NP8Nup27hb9Wk9i0hO1Gq/uS7LG2l6sfwx7CFpydqEuVxXxv3E2l6sfwx7DJfVWeym8p9lLnn2InaGqa1CnyLV6nYg+U/q0uefYiP5PYxRk6UnlJ3XJLh09xo6unmu2zW8B8p6LVSM90o26U/BopWdxjcJGrBwlzprbF8UcziNB14v0YqS4xaXwbNXPxZdW5D485rVVQWXWD0BUk71PQjwunN81skTp+TtBJtzqJJNttwslx9U1T+nzs3o7yYxz2jY3r0V/wDWn8JJnQYZ/wDNxc/dpJX/AJYf6lZoWlGWMjqa2pFzknK2s0o2TfS0S8NV+j0hW96U4J9aX5oi4pqT8b/iDn3v5fu5kLEws8b0CwsTCw1XhhhhGO9YWJhZ23PFhYmFhVLwPpRqU+Kuuf5sV7JGGq6s4y5c+ZnukKWrN8H6S7/iZe8ZPLdhNJWyqX/Fv6SwhXjL1ZxfM1c55hZk5bGXCV0k6kVtklztIh1NJ01JRWeaTlsjHl5SkYWS819lmEXeksTTdKaVSLfo5Jq79JEbQmIir03k27p7nls58irYQXlvVMimHbTodK4mMKck9soyilzq1+YjaBxK1XTe1NyXKt5T1qspPWk23xYITcWpJ2ad01uMvN6ts6O2lr5Q4lO1JbU9Z8mTsviWej8VGpBOO5JNb4uxyk5Nttu7d22957Rryg24SaunF23ok59ZW1l4+2lh5RYuMpRhHPVcrvdd2y+BTMTCzRnl1XdbcZqaXOA084pRqpv769bpW/nLSGlKDzVaP8149pyDCzZj/UZY9hvHK6+tpehH/tT5IXk31ZHP6W0xKr6EVqw4fWnz+BWsJr5OfLKaXHjkXGgvo6WIxD3R1I8+23W4HmL+jwFKG+pLXfN61/yEnF4e0MNg1tk1Odty2vv/AKUQPKbEKVbUj6tOKgluvtfcugeXow192vzvepPVkp2FiYWeJ6BYWJhYarwwwwjHesLEws7bniwsTCwqLJiXnaVvrQ2cq+ewhsWHrOElJdK4rgSXTK0MLJ2PoLKpD1ZZ5bmQWHKaKUGFiYWCkLCxMLDVgMLEwsNUWBjYGCqLCxMLIQsLEwMNUSz0DhU5utPKFP0rvY5JXXVt6iFhcPKpNQis31Jb2+Qu69JScMFRvqxtKrNc92ue/wAbLcbOLHv1fWxzvs8wte0a+Nms5XhTi+GxLrS6mczUk2227tttvi3tZbafxqlKNKn7On6KtsbWV+ZbOviVDBzZbup7fr7lxztsWFiYWaGwWFiYWGq8MMMIx3rCxMLO254sLEwsKiw/N+AmBhqrFLzWTetTktvBtEPG4Rwd1nF7JdzNmExaScJ5wf8Ab+hvd6S9+k+nVuPtZ9dk8VUMLLDE4HLXpPWjwW1ePaV7NOUsOXYsLEwsFKAwsTCw1RYGNgYKosLEwshCz2jSlOSjFNt7EiTgsBUqu0Vlvm/VXi+QtISjS+hwq16rylVdrR5b93ax48e+98fXgblrwKj+zxVGl6VedryX1F3L/wBZqxtaOGpOjTlepLOdTer8vHh17zZXrQwsZKMtevL1pvPVv87N+85+pNtttttu7b2ti5M+ntPP6f7THHff6rUwsbAzyN8FhYmFhUWFiYWGq8MMMIx3rCxMLO254sLEwsKiwMbAw1RZvwuMlDLbHfF9xoYWTdnhdbWcKd/Tw87PfTezq3AqypTdqsXTn7259Pj1ldGbTum0+K2kyGkU1q1oKS4q1188lhTKX67JqtVfRlRZxtNcY7erwIM4tZNNPg8mW9KlF50MQ4v3JbOp/qbZyxCynRp1FyW7H4EvHL9bWZOfYWXE6lH6+EnH8Ka8DU6uD+yq9b/2NVw++FMvuVTAy4jUwv1cPVk+W/8Asb6daf8A1YFR+9Oy7l2k+z37/rV6vuVGH0fVn6tN296WUet7SZ+wUKOdeprS+yh8367EytSrtXrYmNOPCGT5r/qyJ+2Yaj7Km5y9+ey/G77khdGOPn/P8J1W/X7pFq1WNrKhRS5FJruXUuch4jSVOlF08NG3Gq9r5Vx5+og43H1Kvryy91ZRXR4kRgz5f+v/AL9eCmHyMnd3b5bvawMTCzzVtFgY2BhKCwsTCwqLCxMLDVeGGGEY71hYmFnbc8WFiYWFRYGNgYKosLEwslIGFiYWGqLHDFVI+rUkuS+XUBhYd6VMjpesvrJ86XcL991fdp9UvErmFl+0y+WdM+E+Wm633FzLxZHq6TrS21Zfy2j2EZgYMuTK+6zGfDycm3dtt8XmwMTCzWcFhYmFhqgwsQWGqLAxsDCUFhYmFhUWFiYWGq8MMMIx3rCxMLO254sLEwsKiwMbAwVRYWJhZKQMLEwsNUWFiYWGrAYWJhYaosDGwMFUWFiYWQhYWJhYaoBYgsNUGFjYGEoLCxMLCosLEwsNV4YYYRjvWFnph23PBhZ4YFXjAzDA1RYWeGBpCwswwNUWFmGBqwGFmGBqiwM9MBVBhZhhCFhZhgaoMLMMDVALMMCUFhZhgaosLMMCrwwwwjH/2Q==" alt="GMC">
+  <h1>Grace Mission Church</h1>
+  <p>Parking Gate System</p>
+  <div class="pin-dots">
+    <div class="pin-dot" id="pd0"></div>
+    <div class="pin-dot" id="pd1"></div>
+    <div class="pin-dot" id="pd2"></div>
+    <div class="pin-dot" id="pd3"></div>
+  </div>
+  <div class="pin-pad">
+    <button class="pin-btn" onclick="pinPress('1')">1</button>
+    <button class="pin-btn" onclick="pinPress('2')">2</button>
+    <button class="pin-btn" onclick="pinPress('3')">3</button>
+    <button class="pin-btn" onclick="pinPress('4')">4</button>
+    <button class="pin-btn" onclick="pinPress('5')">5</button>
+    <button class="pin-btn" onclick="pinPress('6')">6</button>
+    <button class="pin-btn" onclick="pinPress('7')">7</button>
+    <button class="pin-btn" onclick="pinPress('8')">8</button>
+    <button class="pin-btn" onclick="pinPress('9')">9</button>
+    <button class="pin-btn empty"></button>
+    <button class="pin-btn" onclick="pinPress('0')">0</button>
+    <button class="pin-btn del" onclick="pinDelete()">⌫</button>
+  </div>
+  <div class="pin-error" id="pinError"></div>
+</div>
+
+<!-- SETUP -->
+<div class="setup-screen" id="setupScreen">
+  <img class="setup-logo" src="data:image/jpeg;base64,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" alt="GMC">
+  <h1>Grace Mission Church</h1>
+  <p>Parking Gate System — Enter your gate name to get started.</p>
+  <div class="setup-section">
+    <h3>👤 Your Gate</h3>
+    <div class="setup-field">
+      <label>Your Name / Gate Label</label>
+      <input type="text" id="attendantInput" placeholder="e.g. Gate 1 — Masakona">
+    </div>
+  </div>
+  <button class="setup-btn" onclick="saveSetup()">✦ Activate Gate</button>
+</div>
+
+<!-- HEADER -->
+<header>
+  <div class="header-brand">
+    <img class="header-logo" src="data:image/jpeg;base64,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" alt="GMC">
+    <div class="brand-text">
+      <h1>Grace Mission Church</h1>
+      <p>Parking Gate System</p>
+    </div>
+  </div>
+  <div class="header-right">
+    <span class="attendant-badge" id="attendantBadge">—</span>
+    <div class="sync-dot" id="syncDot" title="Connecting…"></div>
+    <button class="settings-btn" onclick="showSetup()">⚙</button>
+  </div>
+</header>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<!-- LIGHTBOX -->
+<div class="lightbox" id="lightbox" onclick="closeLightbox()">
+  <button class="lightbox-close">✕</button>
+  <img id="lightboxImg" src="" alt="">
+</div>
+
+<!-- VERIFY MODAL -->
+<div class="modal-overlay" id="checkoutModal">
+  <div class="modal">
+    <div class="modal-title">🔍 Vehicle Exit Verification</div>
+    <div class="modal-subtitle" id="modalSubtitle">AI is searching for a matching entry record…</div>
+
+    <!-- Step 1: AI searching -->
+    <div id="stepSearching">
+      <div class="ai-result checking">
+        <div style="display:flex;align-items:center;gap:10px">
+          <div class="spinner"></div>
+          <span id="searchingText">Comparing exit car against all entry records…</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 2: Matches found -->
+    <div id="stepMatches" style="display:none">
+      <div class="verify-images" id="exitCarPreview"></div>
+      <div class="ai-result" id="aiResult"></div>
+      <div id="matchesList" class="matches-list"></div>
+      <div class="modal-prompt" id="modalPrompt"></div>
+      <div class="modal-actions">
+        <button class="modal-btn modal-btn-confirm" onclick="confirmCheckout()">✓ Approve Exit</button>
+        <button class="modal-btn modal-btn-deny" onclick="denyCheckout()">✕ Deny Exit</button>
+        <button class="modal-btn modal-btn-cancel" onclick="closeModal()">↩ Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<main>
+  <div class="privacy-banner">
+    <span>🔒</span>
+    <span>Photos are stored in the shared database for today's service only and cleared at midnight. Used solely for gate verification.</span>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('checkin',this)">🚗 Check-In</button>
+    <button class="tab-btn" onclick="switchTab('checkout',this)">🔓 Check-Out</button>
+    <button class="tab-btn" onclick="switchTab('registry',this)">📋 Registry</button>
+  </div>
+
+  <!-- CHECK-IN -->
+  <div class="panel active" id="panel-checkin">
+    <div class="stats-strip">
+      <div class="stat-card"><div class="stat-num" id="statTotal">0</div><div class="stat-lbl">Today Total</div></div>
+      <div class="stat-card"><div class="stat-num" id="statInside">0</div><div class="stat-lbl">Inside Now</div></div>
+      <div class="stat-card"><div class="stat-num" id="statOut">0</div><div class="stat-lbl">Exited</div></div>
+      <div class="stat-card"><div class="stat-num" id="statGates">0</div><div class="stat-lbl">Active Gates</div></div>
+    </div>
+    <div class="form-card">
+      <h2>Register Arriving Vehicle</h2>
+      <p class="subtitle">Capture the front of the vehicle and the driver. No plate number needed.</p>
+      <div class="form-grid">
+        <div class="field-group">
+          <label class="field-label">Vehicle Front Photo</label>
+          <div class="capture-box" id="carBox" onclick="handleCaptureTap('car')">
+            <div class="capture-icon">🚗</div>
+            <div class="capture-label">Tap to capture<br>front of vehicle</div>
+            <div class="capture-controls" id="carControls" style="display:none">
+              <button class="cap-btn cap-btn-primary" onclick="event.stopPropagation();snapPhoto('car')">📸 Snap</button>
+              <button class="cap-btn cap-btn-secondary" onclick="event.stopPropagation();retake('car')">↩ Retake</button>
+            </div>
+          </div>
+          <input type="file" id="carFile" accept="image/*" capture="environment" onchange="handleFileUpload('car',this)">
+        </div>
+        <div class="field-group">
+          <label class="field-label">Driver Photo</label>
+          <div class="capture-box" id="driverBox" onclick="handleCaptureTap('driver')">
+            <div class="capture-icon">👤</div>
+            <div class="capture-label">Tap to capture<br>driver face</div>
+            <div class="capture-controls" id="driverControls" style="display:none">
+              <button class="cap-btn cap-btn-primary" onclick="event.stopPropagation();snapPhoto('driver')">📸 Snap</button>
+              <button class="cap-btn cap-btn-secondary" onclick="event.stopPropagation();retake('driver')">↩ Retake</button>
+            </div>
+          </div>
+          <input type="file" id="driverFile" accept="image/*" capture="user" onchange="handleFileUpload('driver',this)">
+        </div>
+      </div>
+      <button class="submit-btn" onclick="doCheckin()">✦ Register Vehicle Entry</button>
+    </div>
+  </div>
+
+  <!-- CHECK-OUT -->
+  <div class="panel" id="panel-checkout">
+    <div class="form-card">
+      <h2>Process Vehicle Exit</h2>
+      <p class="subtitle">Just capture the front of the exiting vehicle. AI will find the matching entry record automatically.</p>
+      <div class="form-grid">
+        <div class="field-group">
+          <label class="field-label">Exit Vehicle Front Photo</label>
+          <div class="capture-box" id="coCarBox" onclick="handleCaptureTap('coCar')">
+            <div class="capture-icon">🚗</div>
+            <div class="capture-label">Tap to capture<br>front of vehicle</div>
+            <div class="capture-controls" id="coCarControls" style="display:none">
+              <button class="cap-btn cap-btn-primary" onclick="event.stopPropagation();snapPhoto('coCar')">📸 Snap</button>
+              <button class="cap-btn cap-btn-secondary" onclick="event.stopPropagation();retake('coCar')">↩ Retake</button>
+            </div>
+          </div>
+          <input type="file" id="coCarFile" accept="image/*" capture="environment" onchange="handleFileUpload('coCar',this)">
+        </div>
+        <div class="field-group">
+          <label class="field-label">Exit Driver Photo</label>
+          <div class="capture-box" id="coDriverBox" onclick="handleCaptureTap('coDriver')">
+            <div class="capture-icon">👤</div>
+            <div class="capture-label">Tap to capture<br>current driver</div>
+            <div class="capture-controls" id="coDriverControls" style="display:none">
+              <button class="cap-btn cap-btn-primary" onclick="event.stopPropagation();snapPhoto('coDriver')">📸 Snap</button>
+              <button class="cap-btn cap-btn-secondary" onclick="event.stopPropagation();retake('coDriver')">↩ Retake</button>
+            </div>
+          </div>
+          <input type="file" id="coDriverFile" accept="image/*" capture="user" onchange="handleFileUpload('coDriver',this)">
+        </div>
+      </div>
+      <button class="submit-btn" onclick="initiateCheckout()">🔍 Find Match &amp; Verify Exit</button>
+    </div>
+  </div>
+
+  <!-- REGISTRY -->
+  <div class="panel" id="panel-registry">
+    <div class="search-row">
+      <input type="text" class="search-input" id="searchInput" placeholder="Search by gate or description…" oninput="renderRegistry()">
+      <button class="reset-btn" onclick="clearAllData()">🗑 Clear All</button>
+    </div>
+    <div class="registry-card">
+      <div class="registry-header">
+        <h2>Live Shared Registry</h2>
+        <div class="reg-header-right">
+          <span class="live-badge"><span style="width:6px;height:6px;border-radius:50%;background:var(--success);display:inline-block"></span>LIVE</span>
+          <span class="count-badge" id="regCount">0 vehicles</span>
+        </div>
+      </div>
+      <div id="registryBody"></div>
+    </div>
+  </div>
+</main>
+
+<script type="module">
+import { initializeApp }  from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getDatabase, ref, push, set, onValue, update, remove }
+                           from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+// ── HARDCODED CONFIG ──────────────────────────────────────────────────────────
+const FIREBASE_CFG = {
+  apiKey: "AIzaSyCBDnEIi8zc_XFUluS9WbCoLX7daBMKV9M",
+  authDomain: "gmc-parking-14a20.firebaseapp.com",
+  databaseURL: "https://gmc-parking-14a20-default-rtdb.firebaseio.com",
+  projectId: "gmc-parking-14a20",
+  storageBucket: "gmc-parking-14a20.firebasestorage.app",
+  messagingSenderId: "551223582953",
+  appId: "1:551223582953:web:7a508def2c3f85c1b59078"
+};
+const PROXY_URL   = "https://gmc-proxy.nemamur.workers.dev";
+const PROXY_TOKEN = "Masakona2026";
+
+const ATTENDANT_KEY = "gmc_attendant_name";
+const TODAY = new Date().toISOString().slice(0,10);
+
+let db=null, records={}, captured={}, streams={}, pendingCheckoutId=null;
+const isMobile = /Mobi|Android|iPhone/i.test(navigator.userAgent);
+
+Object.assign(window,{
+  saveSetup,showSetup,switchTab,handleCaptureTap,snapPhoto,retake,
+  handleFileUpload,doCheckin,initiateCheckout,confirmCheckout,
+  denyCheckout,closeModal,openLightbox,closeLightbox,
+  clearAllData,renderRegistry,selectMatch
+});
+
+// ── PIN LOCK ──────────────────────────────────────────────────────────────────
+const CORRECT_PIN = "7429";
+const PIN_SESSION_KEY = "gmc_pin_unlocked";
+let pinEntry = "";
+
+function checkPin(){
+  // Check if already unlocked this session
+  if(sessionStorage.getItem(PIN_SESSION_KEY)==="true"){
+    document.getElementById("pinScreen").classList.add("hidden");
+    checkSetup();
+  } else {
+    document.getElementById("pinScreen").classList.remove("hidden");
+  }
+}
+
+function pinPress(digit){
+  if(pinEntry.length>=4) return;
+  pinEntry+=digit;
+  updatePinDots();
+  if(pinEntry.length===4) setTimeout(validatePin, 150);
+}
+
+function pinDelete(){
+  pinEntry=pinEntry.slice(0,-1);
+  updatePinDots();
+  document.getElementById("pinError").textContent="";
+}
+
+function updatePinDots(){
+  for(let i=0;i<4;i++){
+    const dot=document.getElementById("pd"+i);
+    dot.classList.toggle("filled", i<pinEntry.length);
+    dot.classList.remove("error");
+  }
+}
+
+function validatePin(){
+  if(pinEntry===CORRECT_PIN){
+    sessionStorage.setItem(PIN_SESSION_KEY,"true");
+    document.getElementById("pinScreen").classList.add("hidden");
+    checkSetup();
+  } else {
+    // Shake dots red
+    for(let i=0;i<4;i++) document.getElementById("pd"+i).classList.add("error");
+    document.getElementById("pinError").textContent="Incorrect PIN. Try again.";
+    setTimeout(()=>{
+      pinEntry="";
+      updatePinDots();
+    },900);
+  }
+}
+
+window.pinPress=pinPress;
+window.pinDelete=pinDelete;
+
+
+function checkSetup(){
+  const name=localStorage.getItem(ATTENDANT_KEY);
+  if(!name){ document.getElementById("setupScreen").classList.remove("hidden"); }
+  else { document.getElementById("setupScreen").classList.add("hidden"); init(name); }
+}
+
+function saveSetup(){
+  const name=document.getElementById("attendantInput").value.trim();
+  if(!name){alert("Please enter your gate name.");return;}
+  localStorage.setItem(ATTENDANT_KEY,name);
+  document.getElementById("setupScreen").classList.add("hidden");
+  init(name);
+}
+
+function showSetup(){
+  document.getElementById("attendantInput").value=localStorage.getItem(ATTENDANT_KEY)||"";
+  document.getElementById("setupScreen").classList.remove("hidden");
+}
+
+// ── FIREBASE ──────────────────────────────────────────────────────────────────
+function init(name){
+  document.getElementById("attendantBadge").textContent=name;
+  const dot=document.getElementById("syncDot");
+  try{
+    const app=initializeApp(FIREBASE_CFG,"gmc-"+Date.now());
+    db=getDatabase(app);
+    onValue(ref(db,`parking/${TODAY}`),snap=>{
+      records=snap.val()||{};
+      dot.className="sync-dot live";
+      updateStats(); renderRegistry();
+    },err=>{
+      dot.className="sync-dot error";
+      showToast("Sync error: "+err.message,"error");
+    });
+    showToast("✓ Connected — registry is live.","success");
+  }catch(e){
+    dot.className="sync-dot error";
+    showToast("Firebase error: "+e.message,"error");
+  }
+}
+
+// ── TABS ──────────────────────────────────────────────────────────────────────
+function switchTab(name,btn){
+  document.querySelectorAll(".panel").forEach(p=>p.classList.remove("active"));
+  document.querySelectorAll(".tab-btn").forEach(b=>b.classList.remove("active"));
+  document.getElementById("panel-"+name).classList.add("active");
+  btn.classList.add("active");
+}
+
+// ── CAMERA ────────────────────────────────────────────────────────────────────
+function handleCaptureTap(type){
+  if(captured[type]) return;
+  if(isMobile){document.getElementById(fileId(type)).click();return;}
+  startDesktopCamera(type);
+}
+async function startDesktopCamera(type){
+  try{
+    const isRear=type==="car"||type==="coCar";
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:isRear?"environment":"user"}});
+    streams[type]=stream;
+    const box=document.getElementById(boxId(type));
+    box.querySelectorAll(".capture-icon,.capture-label").forEach(el=>el.style.display="none");
+    const v=document.createElement("video");v.autoplay=true;v.playsInline=true;v.srcObject=stream;
+    v.style.cssText="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:10px";
+    box.appendChild(v);
+    document.getElementById(ctrlId(type)).style.display="flex";
+  }catch{document.getElementById(fileId(type)).click();}
+}
+function snapPhoto(type){
+  const v=document.getElementById(boxId(type)).querySelector("video");if(!v)return;
+  const c=document.createElement("canvas");c.width=v.videoWidth||640;c.height=v.videoHeight||480;
+  c.getContext("2d").drawImage(v,0,0);
+  setPreview(type,c.toDataURL("image/jpeg",.82));
+  streams[type]?.getTracks().forEach(t=>t.stop());delete streams[type];
+}
+function retake(type){
+  delete captured[type];
+  const box=document.getElementById(boxId(type));box.classList.remove("captured");
+  box.querySelectorAll("video,img.preview").forEach(el=>el.remove());
+  box.querySelectorAll(".capture-icon,.capture-label").forEach(el=>el.style.display="");
+  document.getElementById(ctrlId(type)).style.display="none";
+  document.getElementById(fileId(type)).value="";
+}
+function handleFileUpload(type,input){
+  const file=input.files[0];if(!file)return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    const img=new Image();
+    img.onload=()=>{
+      const MAX=720;let w=img.width,h=img.height;
+      if(w>MAX||h>MAX){const r=Math.min(MAX/w,MAX/h);w=Math.round(w*r);h=Math.round(h*r);}
+      const c=document.createElement("canvas");c.width=w;c.height=h;
+      c.getContext("2d").drawImage(img,0,0,w,h);
+      setPreview(type,c.toDataURL("image/jpeg",.80));
+    };
+    img.src=e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+function setPreview(type,dataUrl){
+  captured[type]=dataUrl;
+  const box=document.getElementById(boxId(type));box.classList.add("captured");
+  box.querySelectorAll("video,.capture-icon,.capture-label").forEach(el=>el.remove());
+  const img=document.createElement("img");img.src=dataUrl;img.className="preview";box.appendChild(img);
+  document.getElementById(ctrlId(type)).style.display="flex";
+}
+const boxId =t=>({car:"carBox",driver:"driverBox",coCar:"coCarBox",coDriver:"coDriverBox"})[t];
+const fileId=t=>({car:"carFile",driver:"driverFile",coCar:"coCarFile",coDriver:"coDriverFile"})[t];
+const ctrlId=t=>({car:"carControls",driver:"driverControls",coCar:"coCarControls",coDriver:"coDriverControls"})[t];
+
+// ── CHECK-IN ──────────────────────────────────────────────────────────────────
+async function doCheckin(){
+  if(!db){showToast("Not connected yet.","error");return;}
+  if(!captured.car)    {showToast("Please capture the vehicle front photo.","error");return;}
+  if(!captured.driver) {showToast("Please capture the driver photo.","error");return;}
+  const gate=localStorage.getItem(ATTENDANT_KEY)||"Unknown";
+  const t=new Date().toLocaleTimeString("en-ZA",{hour:"2-digit",minute:"2-digit"});
+  try{
+    await set(push(ref(db,`parking/${TODAY}`)),
+      {carImg:captured.car,driverImg:captured.driver,timeIn:t,timeOut:null,status:"in",gate,ts:Date.now()});
+    delete captured.car;delete captured.driver;
+    ["car","driver"].forEach(t=>retake(t));
+    showToast("✓ Vehicle checked in successfully.","success");
+  }catch(e){showToast("Save failed: "+e.message,"error");}
+}
+
+// ── CHECK-OUT ─────────────────────────────────────────────────────────────────
+function initiateCheckout(){
+  if(!db){showToast("Not connected yet.","error");return;}
+  if(!captured.coCar)    {showToast("Please capture the exit vehicle photo.","error");return;}
+  if(!captured.coDriver) {showToast("Please capture the exit driver photo.","error");return;}
+
+  // Get all vehicles currently inside
+  const inside=Object.entries(records).filter(([,r])=>r.status==="in");
+  if(!inside.length){showToast("No vehicles currently checked in.","warn");return;}
+
+  pendingCheckoutId=null;
+  openCheckoutModal();
+  runAIMatching(inside);
+}
+
+function openCheckoutModal(){
+  document.getElementById("stepSearching").style.display="block";
+  document.getElementById("stepMatches").style.display="none";
+  document.getElementById("modalSubtitle").textContent="AI is comparing the exit vehicle against all entry records…";
+  document.getElementById("checkoutModal").classList.add("open");
+}
+
+async function runAIMatching(insideEntries){
+  const toB64=d=>d.split(",")[1];
+  const mime =d=>d.split(";")[0].split(":")[1];
+
+  // Build prompt comparing exit car against all entry cars
+  const entryDescriptions = insideEntries.map(([id,r],i)=>
+    `Entry ${i+1} (ID:${id}, Gate:${r.gate}, Time:${r.timeIn})`
+  ).join(", ");
+
+  const content=[
+    {type:"image",source:{type:"base64",media_type:mime(captured.coCar),data:toB64(captured.coCar)}},
+  ];
+
+  // Add entry car images (up to 8 to stay within limits)
+  const limited=insideEntries.slice(0,8);
+  limited.forEach(([id,r],i)=>{
+    content.push({type:"image",source:{type:"base64",media_type:mime(r.carImg),data:toB64(r.carImg)}});
+  });
+
+  content.push({type:"text",text:`You are a parking security system. 
+Image 1 is the EXIT vehicle (the car trying to leave).
+Images 2 onwards are ENTRY vehicles currently parked inside: ${entryDescriptions}.
+
+Compare the exit vehicle (image 1) against each entry vehicle.
+Look for: make/model, colour, body shape, any visible features.
+
+Reply ONLY with valid JSON, no markdown:
+{
+  "matches": [
+    {"id": "entry_id", "confidence": "high|medium|low", "reason": "brief reason"}
+  ],
+  "best_match_id": "entry_id or null",
+  "summary": "one sentence summary"
+}`});
+
+  try{
+    const resp=await fetch(PROXY_URL,{
+      method:"POST",
+      headers:{"Content-Type":"application/json","X-GMC-Token":PROXY_TOKEN},
+      body:JSON.stringify({model:"claude-opus-4-5",max_tokens:500,messages:[{role:"user",content}]})
+    });
+    if(!resp.ok){
+      const e=await resp.json().catch(()=>({}));
+      const msg = e?.error?.message || `HTTP ${resp.status} ${resp.statusText}`;
+      console.error("Proxy error response:", resp.status, e);
+      throw new Error(msg);
+    }
+    const data=await resp.json();
+    console.log("Proxy response OK:", data);
+    const txt=(data.content||[]).map(c=>c.text||"").join("").replace(/```json|```/g,"").trim();
+    console.log("AI raw text:", txt);
+    const result=JSON.parse(txt);
+    showMatchResults(result, insideEntries);
+  }catch(e){
+    // Fallback: show all entries for manual selection
+    console.error("AI matching error:", e);
+    showMatchResults(null, insideEntries, e.message||"Unknown error");
+  }
+}
+
+function showMatchResults(result, insideEntries, errorMsg){
+  document.getElementById("stepSearching").style.display="none";
+  document.getElementById("stepMatches").style.display="block";
+
+  // Show exit car + driver
+  document.getElementById("exitCarPreview").innerHTML=`
+    <div class="verify-img-box">
+      <img src="${captured.coCar}" alt="Exit car">
+      <span class="verify-img-label">Exit Vehicle</span>
+    </div>
+    <div class="verify-img-box">
+      <img src="${captured.coDriver}" alt="Exit driver">
+      <span class="verify-img-label">Exit Driver</span>
+    </div>`;
+
+  const aiResultEl=document.getElementById("aiResult");
+  const matchesList=document.getElementById("matchesList");
+
+  if(errorMsg){
+    aiResultEl.className="ai-result warn";
+    aiResultEl.innerHTML=`⚠ AI unavailable — select the matching entry manually.<br><small style="opacity:.7;font-size:.7rem">${errorMsg}</small>`;
+  } else if(result?.best_match_id){
+    aiResultEl.className="ai-result match";
+    aiResultEl.innerHTML=`<strong>✓ Best match found</strong> — ${result.summary}`;
+  } else {
+    aiResultEl.className="ai-result warn";
+    aiResultEl.innerHTML="⚠ No confident match found. Please select manually.";
+  }
+
+  // Sort entries: best match first
+  const scored = insideEntries.map(([id,r])=>{
+    const aiMatch=result?.matches?.find(m=>m.id===id);
+    return {id,r,confidence:aiMatch?.confidence||"low",reason:aiMatch?.reason||"",isBest:id===result?.best_match_id};
+  }).sort((a,b)=>{
+    const order={high:0,medium:1,low:2};
+    return (order[a.confidence]||2)-(order[b.confidence]||2);
+  });
+
+  // Auto-select best match
+  if(result?.best_match_id) pendingCheckoutId=result.best_match_id;
+
+  matchesList.innerHTML=scored.map(({id,r,confidence,reason,isBest})=>`
+    <div class="match-item ${isBest?'selected':''}" id="match-${id}" onclick="selectMatch('${id}')">
+      <img src="${r.carImg}" alt="Entry car">
+      <img src="${r.driverImg}" alt="Entry driver" style="border-radius:50%">
+      <div class="match-info">
+        <div class="match-gate">${r.gate||"Unknown gate"}</div>
+        <div class="match-time">In at ${r.timeIn||"—"}</div>
+        ${reason?`<div style="font-size:.62rem;color:var(--muted);margin-top:2px">${reason}</div>`:""}
+      </div>
+      <span class="match-score ${confidence}">${confidence}</span>
+    </div>
+  `).join("");
+
+  const prompt=document.getElementById("modalPrompt");
+  if(result?.best_match_id){
+    prompt.textContent="AI has pre-selected the best match above. Confirm the entry and exit photos match before approving.";
+  } else {
+    prompt.textContent="Tap the correct entry record below, then confirm the photos match.";
+  }
+
+  document.getElementById("modalSubtitle").textContent=
+    `${insideEntries.length} vehicle${insideEntries.length!==1?"s":""} currently inside — select the matching entry.`;
+}
+
+function selectMatch(id){
+  pendingCheckoutId=id;
+  document.querySelectorAll(".match-item").forEach(el=>el.classList.remove("selected"));
+  document.getElementById("match-"+id)?.classList.add("selected");
+}
+
+async function confirmCheckout(){
+  if(!pendingCheckoutId){showToast("Please select a matching entry first.","warn");return;}
+  const r=records[pendingCheckoutId];if(!r)return;
+  const t=new Date().toLocaleTimeString("en-ZA",{hour:"2-digit",minute:"2-digit"});
+  const exitGate=localStorage.getItem(ATTENDANT_KEY)||"Unknown";
+  try{
+    await update(ref(db,`parking/${TODAY}/${pendingCheckoutId}`),{status:"out",timeOut:t,exitGate,exitCarImg:captured.coCar,exitDriverImg:captured.coDriver});
+    closeModal();
+    delete captured.coCar;delete captured.coDriver;
+    ["coCar","coDriver"].forEach(t=>retake(t));
+    showToast("✓ Vehicle checked out successfully.","success");
+  }catch(e){showToast("Update failed: "+e.message,"error");}
+}
+
+function denyCheckout(){
+  const r=pendingCheckoutId?records[pendingCheckoutId]:null;
+  closeModal();
+  showToast("🚨 Exit DENIED. Alert security!","error");
+}
+
+function closeModal(){
+  document.getElementById("checkoutModal").classList.remove("open");
+  pendingCheckoutId=null;
+}
+
+// ── REGISTRY ──────────────────────────────────────────────────────────────────
+function renderRegistry(){
+  const q=(document.getElementById("searchInput")?.value||"").toLowerCase();
+  const all=Object.entries(records).map(([id,r])=>({id,...r}))
+    .filter(r=>(r.gate||"").toLowerCase().includes(q))
+    .sort((a,b)=>(b.ts||0)-(a.ts||0));
+  document.getElementById("regCount").textContent=all.length+" vehicle"+(all.length!==1?"s":"");
+  const body=document.getElementById("registryBody");
+  if(!all.length){
+    body.innerHTML=`<div class="empty-state"><div class="icon">🚗</div><p>No vehicles recorded yet today.</p></div>`;
+    return;
+  }
+  body.innerHTML=`<table class="registry-table"><thead><tr>
+    <th>Entry Photos</th><th>Entry Gate</th><th>Exit Gate</th><th>In</th><th>Out</th><th>Status</th><th>Action</th>
+  </tr></thead><tbody>${all.map(r=>`<tr>
+    <td><div class="thumb-trio">
+      <img class="thumb" src="${r.carImg||''}" title="Entry car" onclick="openLightbox('${r.id}','car')">
+      <img class="thumb" src="${r.driverImg||''}" title="Entry driver" onclick="openLightbox('${r.id}','driver')">
+      ${r.exitCarImg?`<img class="thumb" src="${r.exitCarImg}" title="Exit car" onclick="openLightbox('${r.id}','exitCar')">`:``}
+    </div></td>
+    <td><span class="gate-tag">${r.gate||'—'}</span></td>
+    <td><span class="gate-tag">${r.exitGate||'—'}</span></td>
+    <td>${r.timeIn||'—'}</td>
+    <td>${r.timeOut||'—'}</td>
+    <td><span class="status-pill ${r.status==='in'?'status-in':'status-out'}">${r.status==='in'?'● Inside':'✓ Exited'}</span></td>
+    <td>${r.status==='in'
+      ?`<button class="action-btn btn-checkout" onclick="quickCheckout('${r.id}')">Check Out</button>`
+      :`<span class="action-btn btn-done">Done</span>`}</td>
+  </tr>`).join('')}</tbody></table>`;
+}
+
+function quickCheckout(id){
+  document.querySelectorAll(".tab-btn").forEach((b,i)=>b.classList.toggle("active",i===1));
+  document.querySelectorAll(".panel").forEach((p,i)=>p.classList.toggle("active",i===1));
+  showToast("Capture exit vehicle and driver photos, then tap Find Match.","warn");
+}
+
+function updateStats(){
+  const all=Object.values(records);
+  document.getElementById("statTotal").textContent =all.length;
+  document.getElementById("statInside").textContent=all.filter(r=>r.status==="in").length;
+  document.getElementById("statOut").textContent   =all.filter(r=>r.status==="out").length;
+  document.getElementById("statGates").textContent =new Set(all.map(r=>r.gate).filter(Boolean)).size;
+}
+
+function openLightbox(id,type){
+  const r=records[id];if(!r)return;
+  const src=type==="car"?r.carImg:type==="driver"?r.driverImg:r.exitCarImg;
+  document.getElementById("lightboxImg").src=src||"";
+  document.getElementById("lightbox").classList.add("open");
+}
+function closeLightbox(){document.getElementById("lightbox").classList.remove("open");}
+
+async function clearAllData(){
+  if(!confirm("Clear ALL records for today from the shared database? This affects all gates.")) return;
+  try{await remove(ref(db,`parking/${TODAY}`));showToast("Today's data cleared.","warn");}
+  catch(e){showToast("Clear failed: "+e.message,"error");}
+}
+
+function showToast(msg,type="success"){
+  const c=document.getElementById("toastContainer");
+  const t=document.createElement("div");t.className="toast "+type;t.textContent=msg;
+  c.appendChild(t);setTimeout(()=>t.remove(),4500);
+}
+
+checkPin();
+</script>
+</body>
+</html>
