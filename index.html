@@ -270,6 +270,21 @@ input[type=file]{display:none}
   <img id="lightboxImg" src="" alt="">
 </div>
 
+<!-- CODE DISPLAY MODAL (shown after check-in) -->
+<div class="modal-overlay" id="codeModal">
+  <div class="modal" style="text-align:center">
+    <div style="font-size:2rem;margin-bottom:.5rem">✅</div>
+    <div class="modal-title" style="text-align:center;margin-bottom:.3rem">Vehicle Checked In</div>
+    <p style="font-size:.78rem;color:var(--muted);margin-bottom:1.4rem">Give this code to the driver. They must provide it when exiting.</p>
+    <div style="background:var(--deep);border-radius:16px;padding:1.5rem;margin-bottom:1.4rem">
+      <div style="font-size:.7rem;letter-spacing:.15em;text-transform:uppercase;color:var(--muted);margin-bottom:.5rem">Exit Code</div>
+      <div id="codeDisplay" style="font-family:'Cormorant Garamond',serif;font-size:4rem;font-weight:700;color:var(--gold-light);letter-spacing:.2em;line-height:1">---</div>
+    </div>
+    <p style="font-size:.72rem;color:var(--muted);margin-bottom:1.2rem">Tell the driver: <em>"Remember your exit code — you will need it to leave."</em></p>
+    <button class="modal-btn modal-btn-confirm" style="width:100%" onclick="closeCodeModal()">✓ Got it — Close</button>
+  </div>
+</div>
+
 <!-- VERIFY MODAL -->
 <div class="modal-overlay" id="checkoutModal">
   <div class="modal">
@@ -292,6 +307,17 @@ input[type=file]{display:none}
       <div class="ai-result" id="aiResult"></div>
       <div id="matchesList" class="matches-list"></div>
       <div class="modal-prompt" id="modalPrompt"></div>
+      <div id="codeVerifySection" style="display:none;margin-bottom:1rem">
+        <div style="background:rgba(139,110,61,.08);border:1px solid rgba(139,110,61,.25);border-radius:8px;padding:.6rem .9rem;margin-bottom:.7rem;font-size:.74rem;color:var(--warn);line-height:1.5">
+          ⚠ Driver photo does not confidently match the entry record. Ask the driver for their 3-digit exit code.
+        </div>
+        <div style="font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:.5rem;font-weight:500">3-Digit Exit Code</div>
+        <input type="number" id="exitCodeInput" maxlength="3" placeholder="e.g. 472"
+          style="width:100%;padding:.75rem 1rem;border:1.5px solid rgba(200,169,110,.3);border-radius:8px;font-family:'Cormorant Garamond',serif;font-size:1.8rem;font-weight:700;text-align:center;letter-spacing:.3em;background:var(--cream);color:var(--deep);outline:none"
+          oninput="this.style.borderColor='rgba(200,169,110,.3)';if(this.value.length>3)this.value=this.value.slice(0,3)">
+        <div style="font-size:.68rem;color:var(--muted);margin-top:.4rem;text-align:center">Code was given to the driver at entry</div>
+        <div id="codeHint" style="display:none;margin-top:.7rem;background:rgba(139,61,61,.08);border:1px solid rgba(139,61,61,.25);border-radius:8px;padding:.7rem .9rem;font-size:.78rem;color:var(--danger);line-height:1.6;text-align:center"></div>
+      </div>
       <div class="modal-actions">
         <button class="modal-btn modal-btn-confirm" onclick="confirmCheckout()">✓ Approve Exit</button>
         <button class="modal-btn modal-btn-deny" onclick="denyCheckout()">✕ Deny Exit</button>
@@ -612,16 +638,28 @@ async function doCheckin(){
   if(!captured.driver) {showToast("Please capture the driver photo.","error");return;}
   const gate=localStorage.getItem(ATTENDANT_KEY)||"Unknown";
   const t=new Date().toLocaleTimeString("en-ZA",{hour:"2-digit",minute:"2-digit"});
+  // Generate unique 3-digit code
+  const exitCode = String(Math.floor(100+Math.random()*900));
   try{
     await set(push(ref(db,`parking/${TODAY}`)),
-      {carImg:captured.car,driverImg:captured.driver,timeIn:t,timeOut:null,status:"in",gate,ts:Date.now()});
+      {carImg:captured.car,driverImg:captured.driver,timeIn:t,timeOut:null,status:"in",gate,exitCode,ts:Date.now()});
     delete captured.car;delete captured.driver;
     ["car","driver"].forEach(t=>retake(t));
-    showToast("✓ Vehicle checked in successfully.","success");
+    showCheckinCode(exitCode);
   }catch(e){showToast("Save failed: "+e.message,"error");}
 }
 
-// ── CHECK-OUT ─────────────────────────────────────────────────────────────────
+// ── CHECKIN CODE DISPLAY ──────────────────────────────────────────────────────
+function showCheckinCode(code){
+  document.getElementById("codeDisplay").textContent=code;
+  document.getElementById("codeModal").classList.add("open");
+}
+function closeCodeModal(){
+  document.getElementById("codeModal").classList.remove("open");
+}
+window.closeCodeModal=closeCodeModal;
+
+
 function initiateCheckout(){
   if(!db){showToast("Not connected yet.","error");return;}
   if(!captured.coCar)    {showToast("Please capture the exit vehicle photo.","error");return;}
@@ -654,6 +692,7 @@ async function runAIMatching(insideEntries){
 
   const content=[
     {type:"image",source:{type:"base64",media_type:mime(captured.coCar),data:toB64(captured.coCar)}},
+    {type:"image",source:{type:"base64",media_type:mime(captured.coDriver),data:toB64(captured.coDriver)}},
   ];
 
   // Add entry car images (up to 8 to stay within limits)
@@ -663,18 +702,25 @@ async function runAIMatching(insideEntries){
   });
 
   content.push({type:"text",text:`You are a parking security system. 
-Image 1 is the EXIT vehicle (the car trying to leave).
-Images 2 onwards are ENTRY vehicles currently parked inside: ${entryDescriptions}.
+Image 1 is the EXIT vehicle (car trying to leave).
+Image 2 is the EXIT driver (person trying to leave).
+Images 3 onwards are ENTRY vehicles currently parked inside: ${entryDescriptions}.
 
-Compare the exit vehicle (image 1) against each entry vehicle.
-Look for: make/model, colour, body shape, any visible features.
+Step 1 — Match the exit car (image 1) against each entry car (images 3+).
+Step 2 — For the best matching car entry, compare the exit driver (image 2) against the stored entry driver.
+
+Look for car: make/model, colour, body shape, plate if visible.
+Look for driver: face, skin tone, hair, build.
 
 Reply ONLY with valid JSON, no markdown:
 {
   "matches": [
-    {"id": "entry_id", "confidence": "high|medium|low", "reason": "brief reason"}
+    {"id": "entry_id", "confidence": "high|medium|low", "reason": "brief reason about the car"}
   ],
   "best_match_id": "entry_id or null",
+  "driver_match": true,
+  "driver_confidence": "high|medium|low",
+  "driver_reason": "brief reason about whether drivers match",
   "summary": "one sentence summary"
 }`});
 
@@ -744,7 +790,7 @@ function showMatchResults(result, insideEntries, errorMsg){
   // Auto-select best match
   if(result?.best_match_id) pendingCheckoutId=result.best_match_id;
 
-  matchesList.innerHTML=scored.map(({id,r,confidence,reason,isBest})=>`
+      matchesList.innerHTML=scored.map(({id,r,confidence,reason,isBest})=>`
     <div class="match-item ${isBest?'selected':''}" id="match-${id}" onclick="selectMatch('${id}')">
       <img src="${r.carImg}" alt="Entry car">
       <img src="${r.driverImg}" alt="Entry driver" style="border-radius:50%">
@@ -756,12 +802,24 @@ function showMatchResults(result, insideEntries, errorMsg){
       <span class="match-score ${confidence}">${confidence}</span>
     </div>
   `).join("");
+  // Add code input below matches
+  document.getElementById("codeVerifySection").style.display="block";
 
   const prompt=document.getElementById("modalPrompt");
   if(result?.best_match_id){
-    prompt.textContent="AI has pre-selected the best match above. Confirm the entry and exit photos match before approving.";
+    const driverMatches = result.driver_match && result.driver_confidence !== "low";
+    document.getElementById("codeVerifySection").style.display = driverMatches ? "none" : "block";
+    if(!driverMatches){
+      // Update warning to show driver mismatch reason
+      const warningEl = document.querySelector("#codeVerifySection div");
+      if(warningEl) warningEl.textContent = "⚠ " + (result.driver_reason || "Driver photo does not confidently match. Ask the driver for their 3-digit exit code.");
+      prompt.textContent="Car matched but driver is unconfirmed — verify the exit code before approving.";
+    } else {
+      prompt.textContent="AI has pre-selected the best match. Confirm the photos match before approving.";
+    }
   } else {
-    prompt.textContent="Tap the correct entry record below, then confirm the photos match.";
+    document.getElementById("codeVerifySection").style.display="block";
+    prompt.textContent="No confident match found. Select the correct entry and verify the exit code with the driver.";
   }
 
   document.getElementById("modalSubtitle").textContent=
@@ -777,6 +835,24 @@ function selectMatch(id){
 async function confirmCheckout(){
   if(!pendingCheckoutId){showToast("Please select a matching entry first.","warn");return;}
   const r=records[pendingCheckoutId];if(!r)return;
+
+  // Only verify code if the code section is visible (different/unconfident driver)
+  const codeSection=document.getElementById("codeVerifySection");
+  if(codeSection.style.display!=="none"){
+    const enteredCode=document.getElementById("exitCodeInput").value.trim();
+    if(!enteredCode){showToast("Please enter the 3-digit exit code.","warn");return;}
+    if(enteredCode!==r.exitCode){
+      document.getElementById("exitCodeInput").style.borderColor="var(--danger)";
+      document.getElementById("exitCodeInput").value="";
+      // Show correct code to attendant so they can verify verbally
+      const codeHint=document.getElementById("codeHint");
+      codeHint.style.display="block";
+      codeHint.innerHTML=`Incorrect code entered. The correct code for this vehicle is <strong style="font-size:1.1rem;letter-spacing:.15em;color:var(--deep)">${r.exitCode}</strong> — confirm verbally with the driver or deny exit.`;
+      showToast("❌ Wrong code — correct code shown on screen.","error");
+      return;
+    }
+  }
+
   const t=new Date().toLocaleTimeString("en-ZA",{hour:"2-digit",minute:"2-digit"});
   const exitGate=localStorage.getItem(ATTENDANT_KEY)||"Unknown";
   try{
@@ -796,6 +872,11 @@ function denyCheckout(){
 
 function closeModal(){
   document.getElementById("checkoutModal").classList.remove("open");
+  document.getElementById("exitCodeInput").value="";
+  document.getElementById("exitCodeInput").style.borderColor="rgba(200,169,110,.3)";
+  document.getElementById("codeVerifySection").style.display="none";
+  document.getElementById("codeHint").style.display="none";
+  document.getElementById("codeHint").innerHTML="";
   pendingCheckoutId=null;
 }
 
@@ -812,7 +893,7 @@ function renderRegistry(){
     return;
   }
   body.innerHTML=`<table class="registry-table"><thead><tr>
-    <th>Entry Photos</th><th>Entry Gate</th><th>Exit Gate</th><th>In</th><th>Out</th><th>Status</th><th>Action</th>
+    <th>Entry Photos</th><th>Entry Gate</th><th>Exit Gate</th><th>Code</th><th>In</th><th>Out</th><th>Status</th><th>Action</th>
   </tr></thead><tbody>${all.map(r=>`<tr>
     <td><div class="thumb-trio">
       <img class="thumb" src="${r.carImg||''}" title="Entry car" onclick="openLightbox('${r.id}','car')">
@@ -821,6 +902,7 @@ function renderRegistry(){
     </div></td>
     <td><span class="gate-tag">${r.gate||'—'}</span></td>
     <td><span class="gate-tag">${r.exitGate||'—'}</span></td>
+    <td><strong style="font-family:'Cormorant Garamond',serif;font-size:1.1rem;letter-spacing:.1em;color:var(--gold-dark)">${r.exitCode||'—'}</strong></td>
     <td>${r.timeIn||'—'}</td>
     <td>${r.timeOut||'—'}</td>
     <td><span class="status-pill ${r.status==='in'?'status-in':'status-out'}">${r.status==='in'?'● Inside':'✓ Exited'}</span></td>
